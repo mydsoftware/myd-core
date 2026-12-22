@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -75,21 +75,29 @@ def me(principal: Principal = Depends(authenticate)):
 
 @router.get("/principals")
 def list_principals(
+    limit: int = Query(default=50, ge=1, le=100),
+    cursor: str | None = None,
     db: Session = Depends(get_db),
-    _: Principal = Depends(require_role("owner")),
+    owner: Principal = Depends(require_role("owner")),
 ):
-    rows = db.scalars(
-        select(Principal).where(Principal.tenant_id == _.tenant_id)
-    ).all()
-    return [
-        {
-            "id": row.id,
-            "display_name": row.display_name,
-            "type": row.principal_type,
-            "status": row.status,
-        }
-        for row in rows
-    ]
+    statement = select(Principal).where(Principal.tenant_id == owner.tenant_id)
+    if cursor:
+        statement = statement.where(Principal.id > cursor)
+    rows = db.scalars(statement.order_by(Principal.id).limit(limit + 1)).all()
+    has_more = len(rows) > limit
+    items = rows[:limit]
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "display_name": row.display_name,
+                "type": row.principal_type,
+                "status": row.status,
+            }
+            for row in items
+        ],
+        "next_cursor": items[-1].id if has_more and items else None,
+    }
 
 
 @router.post("/principals", status_code=201)
