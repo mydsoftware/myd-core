@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.database.models import Principal, Project
 from myd_core.database.session import get_db
 from myd_core.identity.security import authenticate
@@ -25,16 +26,35 @@ class ProjectPatch(BaseModel):
 
 
 @router.post("", status_code=201)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db), principal: Principal = Depends(authenticate)):
-    project = Project(tenant_id=principal.tenant_id, **payload.model_dump(exclude={"metadata"}), metadata_json=payload.metadata)
+def create_project(
+    payload: ProjectCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(authenticate),
+):
+    request_data = payload.model_dump()
+    replay = replay_if_present(db, principal.tenant_id, idempotency_key, request_data)
+    if replay is not None:
+        return replay
+    project = Project(
+        tenant_id=principal.tenant_id,
+        **payload.model_dump(exclude={"metadata"}),
+        metadata_json=payload.metadata,
+    )
     db.add(project)
+    response = {
+        "id": project.id,
+        "slug": project.slug,
+        "name": project.name,
+        "status": project.status,
+    }
+    record_response(db, principal.tenant_id, idempotency_key, request_data, 201, response)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Project slug already exists") from None
-    db.refresh(project)
-    return {"id": project.id, "slug": project.slug, "name": project.name, "status": project.status}
+        raise HTTPException(status_code=409, detail="Project slug or idempotency key already exists") from None
+    return response
 
 
 @router.get("")
