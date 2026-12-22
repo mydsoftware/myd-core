@@ -11,7 +11,7 @@ from myd_core.database.session import engine
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="MYD Core API", version="0.1.0", description="MYD Ecosystem Control Plane", openapi_version="3.1.0")
+    app = FastAPI(title="MYD Core API", version="0.1.0", description="MYD Ecosystem Control Plane")
     app.add_exception_handler(DomainError, domain_error_handler)
     app.add_middleware(CORSMiddleware, allow_origins=[], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "If-Match", "X-MYD-Bootstrap-Token"])
 
