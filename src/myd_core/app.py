@@ -2,7 +2,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from myd_core.api.v1.router import api_router
-from myd_core.core.errors import DomainError, domain_error_handler
+from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
+
+from myd_core.core.errors import (
+    DomainError,
+    domain_error_handler,
+    http_error_handler,
+    validation_error_handler,
+)
 from myd_core.core.settings import get_settings
 from myd_core.database.base import Base
 from myd_core.database import models  # noqa: F401
@@ -13,6 +21,8 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="MYD Core API", version="0.1.0", description="MYD Ecosystem Control Plane")
     app.add_exception_handler(DomainError, domain_error_handler)
+    app.add_exception_handler(HTTPException, http_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_middleware(CORSMiddleware, allow_origins=[], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "If-Match", "X-MYD-Bootstrap-Token"])
 
     @app.on_event("startup")
