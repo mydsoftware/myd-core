@@ -4,9 +4,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from myd_core.database.models import Principal, SessionRecord, Tenant
+from myd_core.database.models import Principal, PrincipalRole, Role, SessionRecord, Tenant
 from myd_core.database.session import get_db
-from myd_core.identity.security import authenticate, bearer, digest_token, issue_token, verify_bootstrap
+from myd_core.identity.security import (
+    authenticate,
+    bearer,
+    digest_token,
+    issue_token,
+    require_role,
+    verify_bootstrap,
+)
 
 router = APIRouter()
 
@@ -14,6 +21,15 @@ router = APIRouter()
 class BootstrapRequest(BaseModel):
     tenant_name: str = Field(min_length=2, max_length=160)
     principal_name: str = Field(min_length=2, max_length=160)
+
+
+class PrincipalCreate(BaseModel):
+    display_name: str = Field(min_length=2, max_length=160)
+
+
+class PrincipalPatch(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=160)
+    status: str | None = Field(default=None, pattern="^(active|suspended)$")
 
 
 @router.post("/bootstrap", status_code=201)
@@ -30,7 +46,11 @@ def bootstrap(
     db.add(tenant)
     db.flush()
     principal = Principal(tenant_id=tenant.id, display_name=payload.principal_name)
-    db.add(principal)
+    owner_role = Role(tenant_id=tenant.id, name="owner", description="Tenant administrator")
+    member_role = Role(tenant_id=tenant.id, name="member", description="Standard tenant member")
+    db.add_all([principal, owner_role, member_role])
+    db.flush()
+    db.add(PrincipalRole(tenant_id=tenant.id, principal_id=principal.id, role_id=owner_role.id))
     db.commit()
     db.refresh(tenant)
     db.refresh(principal)
@@ -51,6 +71,113 @@ def me(principal: Principal = Depends(authenticate)):
         "display_name": principal.display_name,
         "type": principal.principal_type,
     }
+
+
+@router.get("/principals")
+def list_principals(
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_role("owner")),
+):
+    rows = db.scalars(
+        select(Principal).where(Principal.tenant_id == _.tenant_id)
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "display_name": row.display_name,
+            "type": row.principal_type,
+            "status": row.status,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/principals", status_code=201)
+def create_principal(
+    payload: PrincipalCreate,
+    db: Session = Depends(get_db),
+    owner: Principal = Depends(require_role("owner")),
+):
+    member_role = db.scalar(
+        select(Role).where(Role.tenant_id == owner.tenant_id, Role.name == "member")
+    )
+    if member_role is None:
+        raise HTTPException(status_code=500, detail="Tenant member role is not configured")
+    principal = Principal(tenant_id=owner.tenant_id, display_name=payload.display_name)
+    db.add(principal)
+    db.flush()
+    db.add(
+        PrincipalRole(
+            tenant_id=owner.tenant_id,
+            principal_id=principal.id,
+            role_id=member_role.id,
+        )
+    )
+    db.commit()
+    db.refresh(principal)
+    return {"id": principal.id, "display_name": principal.display_name, "status": principal.status}
+
+
+@router.get("/principals/{principal_id}")
+def get_principal(
+    principal_id: str,
+    db: Session = Depends(get_db),
+    owner: Principal = Depends(require_role("owner")),
+):
+    principal = db.scalar(
+        select(Principal).where(
+            Principal.id == principal_id,
+            Principal.tenant_id == owner.tenant_id,
+        )
+    )
+    if principal is None:
+        raise HTTPException(status_code=404, detail="Principal not found")
+    return {
+        "id": principal.id,
+        "display_name": principal.display_name,
+        "type": principal.principal_type,
+        "status": principal.status,
+    }
+
+
+@router.patch("/principals/{principal_id}")
+def patch_principal(
+    principal_id: str,
+    payload: PrincipalPatch,
+    db: Session = Depends(get_db),
+    owner: Principal = Depends(require_role("owner")),
+):
+    principal = db.scalar(
+        select(Principal).where(
+            Principal.id == principal_id,
+            Principal.tenant_id == owner.tenant_id,
+        )
+    )
+    if principal is None:
+        raise HTTPException(status_code=404, detail="Principal not found")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(principal, key, value)
+    db.commit()
+    return {"id": principal.id, "display_name": principal.display_name, "status": principal.status}
+
+
+@router.post("/principals/{principal_id}/sessions", status_code=201)
+def issue_principal_session(
+    principal_id: str,
+    db: Session = Depends(get_db),
+    owner: Principal = Depends(require_role("owner")),
+):
+    principal = db.scalar(
+        select(Principal).where(
+            Principal.id == principal_id,
+            Principal.tenant_id == owner.tenant_id,
+            Principal.status == "active",
+        )
+    )
+    if principal is None:
+        raise HTTPException(status_code=404, detail="Principal not found")
+    token = issue_token(db, owner.tenant_id, principal.id)
+    return {"access_token": token, "token_type": "bearer", "principal_id": principal.id}
 
 
 @router.post("/sessions/revoke", status_code=204)
