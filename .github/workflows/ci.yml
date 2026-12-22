@@ -43,3 +43,4 @@ jobs:
       - run: MYD_DATABASE_URL=postgresql+psycopg://myd:myd@localhost:5432/myd_core alembic upgrade head
       - run: docker build -t myd-core:ci .
       - run: pytest --cov=myd_core --cov-report=term-missing
+      - run: MYD_ENV=test MYD_TEST_DATABASE_URL=postgresql+psycopg://myd:myd@localhost:5432/myd_core pytest -q
