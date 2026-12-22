@@ -1,6 +1,6 @@
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
 
 from fastapi import Depends, HTTPException
@@ -25,7 +25,7 @@ def issue_token(db: Session, tenant_id: str, principal_id: str) -> str:
         tenant_id=tenant_id,
         principal_id=principal_id,
         token_hash=digest_token(token),
-        expires_at=datetime.now(timezone.utc) + timedelta(seconds=get_settings().token_ttl_seconds),
+        expires_at=datetime.now(UTC) + timedelta(seconds=get_settings().token_ttl_seconds),
     )
     db.add(record)
     db.commit()
@@ -44,8 +44,8 @@ def authenticate(
             SessionRecord.revoked.is_(False),
         )
     )
-    now = datetime.now(timezone.utc)
-    if record is None or record.expires_at.replace(tzinfo=timezone.utc) <= now:
+    now = datetime.now(UTC)
+    if record is None or record.expires_at.replace(tzinfo=UTC) <= now:
         raise HTTPException(status_code=401, detail="Invalid or expired credential")
     principal = db.get(Principal, record.principal_id)
     if principal is None or principal.status != "active" or principal.tenant_id != record.tenant_id:
