@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from myd_core.core.audit import record_audit
 from myd_core.core.idempotency import record_response, replay_if_present
+from myd_core.core.ids import SYSTEM_TENANT_ID
 from myd_core.database.models import Principal, PrincipalRole, Role, SessionRecord, Tenant
 from myd_core.database.session import get_db
 from myd_core.identity.security import (
@@ -43,7 +44,7 @@ def bootstrap(
 ):
     if not x_myd_bootstrap_token or not verify_bootstrap(x_myd_bootstrap_token):
         raise HTTPException(status_code=403, detail="Bootstrap is disabled or token is invalid")
-    if db.query(Tenant).count() != 0:
+    if db.query(Tenant).filter(Tenant.id != SYSTEM_TENANT_ID).count() != 0:
         raise HTTPException(status_code=409, detail="Bootstrap has already been completed")
     tenant = Tenant(name=payload.tenant_name)
     db.add(tenant)
