@@ -9,6 +9,7 @@ MYD Core is a modular monolith. The API layer depends on domain services and rep
 - Configuration: tenant/project scopes, version checks and external secret references.
 - Modules: validated manifest metadata only; registration never loads or executes module code.
 - Storage: tenant namespace, SHA-256 content addressing and authorization on every read.
+- Audit: tenant-scoped, append-only-by-API event records; sensitive values and credentials are excluded.
 
 ## Persistence
 
