@@ -41,6 +41,7 @@ def test_cross_tenant_project_is_hidden(client):
         json={"slug": "alpha-project", "name": "Alpha"},
     )
     assert created.status_code == 201
+    assert created.json()["id"] is not None
     token_two = create_second_tenant_token(client)
     response = client.get(
         f"/api/v1/projects/{created.json()['id']}",
@@ -194,6 +195,7 @@ def test_project_creation_is_idempotent(client):
     first = client.post("/api/v1/projects", headers=headers, json=payload)
     second = client.post("/api/v1/projects", headers=headers, json=payload)
     assert first.status_code == 201
+    assert first.json()["id"] is not None
     assert second.status_code == 201
     assert first.json()["id"] == second.json()["id"]
 
