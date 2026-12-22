@@ -182,3 +182,24 @@ def test_project_listing_uses_cursor_pagination(client):
     assert second_page.status_code == 200
     assert len(second_page.json()["items"]) == 1
     assert second_page.json()["next_cursor"] is None
+
+
+def test_project_creation_is_idempotent(client):
+    token = bootstrap(client)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "create-project-001",
+    }
+    payload = {"slug": "idempotent-project", "name": "Idempotent"}
+    first = client.post("/api/v1/projects", headers=headers, json=payload)
+    second = client.post("/api/v1/projects", headers=headers, json=payload)
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
+
+    conflict = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"slug": "other-project", "name": "Different payload"},
+    )
+    assert conflict.status_code == 409
