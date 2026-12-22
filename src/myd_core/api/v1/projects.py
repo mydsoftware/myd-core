@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from myd_core.core.audit import record_audit
 from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.database.models import Principal, Project
 from myd_core.database.session import get_db
@@ -43,6 +44,7 @@ def create_project(
     )
     db.add(project)
     db.flush()
+    record_audit(db, principal.tenant_id, principal.id, "project.created", "project", project.id, {"slug": project.slug})
     response = {
         "id": project.id,
         "slug": project.slug,
@@ -96,7 +98,9 @@ def patch_project(project_id: str, payload: ProjectPatch, db: Session = Depends(
     project = db.scalar(select(Project).where(Project.id == project_id, Project.tenant_id == principal.tenant_id, Project.deleted.is_(False)))
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    for key, value in changes.items():
         setattr(project, key, value)
+    record_audit(db, principal.tenant_id, principal.id, "project.updated", "project", project.id, {"changed_fields": sorted(changes)})
     db.commit()
     return {"id": project.id, "slug": project.slug, "name": project.name, "status": project.status}
