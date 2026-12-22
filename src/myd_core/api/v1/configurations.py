@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
+from typing import Any, cast
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -44,7 +46,7 @@ def put_config(key: str, payload: ConfigPut, if_match: str | None = Header(defau
     else:
         if expected is None:
             raise HTTPException(status_code=412, detail="If-Match with current version is required")
-        result = db.execute(
+        result = cast(CursorResult[Any], db.execute(
             update(Configuration)
             .where(Configuration.id == row.id, Configuration.version == expected)
             .values(
@@ -54,7 +56,7 @@ def put_config(key: str, payload: ConfigPut, if_match: str | None = Header(defau
                 version=Configuration.version + 1,
                 updated_at=datetime.now(timezone.utc),
             )
-        )
+        ))
         if result.rowcount != 1:
             db.rollback()
             raise HTTPException(status_code=412, detail="Configuration version mismatch")
