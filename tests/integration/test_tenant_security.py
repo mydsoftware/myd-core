@@ -1,0 +1,129 @@
+from sqlalchemy.orm import Session
+
+from myd_core.database.models import Principal, Tenant
+from myd_core.database.session import get_db
+from myd_core.identity.security import issue_token
+
+
+def bootstrap(client):
+    response = client.post(
+        "/api/v1/identity/bootstrap",
+        headers={"X-MYD-Bootstrap-Token": "test-bootstrap-secret"},
+        json={"tenant_name": "Tenant One", "principal_name": "Owner One"},
+    )
+    assert response.status_code == 201
+    return response.json()["access_token"]
+
+
+def create_second_tenant_token(client):
+    override = client.app.dependency_overrides[get_db]
+    generator = override()
+    db: Session = next(generator)
+    try:
+        tenant = Tenant(name="Tenant Two")
+        db.add(tenant)
+        db.flush()
+        principal = Principal(tenant_id=tenant.id, display_name="Owner Two")
+        db.add(principal)
+        db.commit()
+        db.refresh(tenant)
+        db.refresh(principal)
+        return issue_token(db, tenant.id, principal.id)
+    finally:
+        generator.close()
+
+
+def test_cross_tenant_project_is_hidden(client):
+    token_one = bootstrap(client)
+    created = client.post(
+        "/api/v1/projects",
+        headers={"Authorization": f"Bearer {token_one}"},
+        json={"slug": "alpha-project", "name": "Alpha"},
+    )
+    assert created.status_code == 201
+    token_two = create_second_tenant_token(client)
+    response = client.get(
+        f"/api/v1/projects/{created.json()['id']}",
+        headers={"Authorization": f"Bearer {token_two}"},
+    )
+    assert response.status_code == 404
+
+
+def test_project_scoped_config_rejects_foreign_project(client):
+    token_one = bootstrap(client)
+    created = client.post(
+        "/api/v1/projects",
+        headers={"Authorization": f"Bearer {token_one}"},
+        json={"slug": "alpha-project", "name": "Alpha"},
+    )
+    token_two = create_second_tenant_token(client)
+    response = client.put(
+        "/api/v1/configurations/theme",
+        headers={"Authorization": f"Bearer {token_two}"},
+        json={"scope": "project", "scope_id": created.json()["id"], "value": "dark"},
+    )
+    assert response.status_code == 404
+
+
+def test_configuration_uses_atomic_version_precondition(client):
+    token = bootstrap(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.put(
+        "/api/v1/configurations/theme",
+        headers=headers,
+        json={"scope": "tenant", "value": "light"},
+    )
+    assert created.status_code == 200
+    assert created.json()["version"] == 1
+
+    updated = client.put(
+        "/api/v1/configurations/theme",
+        headers={**headers, "If-Match": '"1"'},
+        json={"scope": "tenant", "value": "dark"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["version"] == 2
+
+    stale = client.put(
+        "/api/v1/configurations/theme",
+        headers={**headers, "If-Match": '"1"'},
+        json={"scope": "tenant", "value": "stale"},
+    )
+    assert stale.status_code == 412
+
+
+def test_secret_configuration_never_returns_value(client):
+    token = bootstrap(client)
+    response = client.put(
+        "/api/v1/configurations/provider-key",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"scope": "tenant", "is_secret": True, "secret_ref": "vault://tenant/provider-key"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["value"] is None
+    assert body["secret_ref"] == "vault://tenant/provider-key"
+
+
+def test_storage_is_tenant_scoped(client):
+    token_one = bootstrap(client)
+    uploaded = client.post(
+        "/api/v1/storage/objects",
+        headers={"Authorization": f"Bearer {token_one}"},
+        files={"file": ("note.txt", b"private payload", "text/plain")},
+    )
+    assert uploaded.status_code == 201
+    token_two = create_second_tenant_token(client)
+    response = client.get(
+        f"/api/v1/storage/objects/{uploaded.json()['id']}",
+        headers={"Authorization": f"Bearer {token_two}"},
+    )
+    assert response.status_code == 404
+
+
+def test_revoked_session_cannot_be_reused(client):
+    token = bootstrap(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    revoked = client.post("/api/v1/identity/sessions/revoke", headers=headers)
+    assert revoked.status_code == 204
+    assert client.get("/api/v1/identity/me", headers=headers).status_code == 401
