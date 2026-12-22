@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi.responses import FileResponse
 
+from myd_core.core.audit import record_audit
 from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.core.settings import get_settings
 from myd_core.database.models import Principal, StorageObject
@@ -51,6 +52,15 @@ async def upload_object(
         created_by=principal.id,
     )
     db.add(row)
+    record_audit(
+        db,
+        principal.tenant_id,
+        principal.id,
+        "storage.uploaded",
+        "storage_object",
+        row.id,
+        {"content_hash": digest, "size": len(data), "media_type": media_type},
+    )
     response = {
         "id": row.id,
         "content_hash": row.content_hash,
@@ -83,4 +93,13 @@ def delete_object(object_id: str, db: Session = Depends(get_db), principal: Prin
     if row is None:
         raise HTTPException(status_code=404, detail="Object not found")
     row.deleted = True
+    record_audit(
+        db,
+        principal.tenant_id,
+        principal.id,
+        "storage.deleted",
+        "storage_object",
+        row.id,
+        {"content_hash": row.content_hash},
+    )
     db.commit()
