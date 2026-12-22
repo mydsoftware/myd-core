@@ -17,7 +17,7 @@ COPY pyproject.toml README.md LICENSE alembic.ini ./
 COPY src ./src
 COPY migrations ./migrations
 
-RUN pip install .
+RUN pip install ".[postgres]"
 
 USER myd
 
