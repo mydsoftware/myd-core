@@ -1,12 +1,11 @@
 import hashlib
-from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from fastapi.responses import FileResponse
 
 from myd_core.core.audit import record_audit
 from myd_core.core.idempotency import record_response, replay_if_present
@@ -77,8 +76,18 @@ async def upload_object(
 
 
 @router.get("/objects/{object_id}")
-def download_object(object_id: str, db: Session = Depends(get_db), principal: Principal = Depends(authenticate)):
-    row = db.scalar(select(StorageObject).where(StorageObject.id == object_id, StorageObject.tenant_id == principal.tenant_id, StorageObject.deleted.is_(False)))
+def download_object(
+    object_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(authenticate),
+):
+    row = db.scalar(
+        select(StorageObject).where(
+            StorageObject.id == object_id,
+            StorageObject.tenant_id == principal.tenant_id,
+            StorageObject.deleted.is_(False),
+        )
+    )
     if row is None:
         raise HTTPException(status_code=404, detail="Object not found")
     path = get_settings().storage_root / principal.tenant_id / row.storage_key
@@ -88,7 +97,11 @@ def download_object(object_id: str, db: Session = Depends(get_db), principal: Pr
 
 
 @router.delete("/objects/{object_id}", status_code=204)
-def delete_object(object_id: str, db: Session = Depends(get_db), principal: Principal = Depends(authenticate)):
+def delete_object(
+    object_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(authenticate),
+):
     row = db.scalar(select(StorageObject).where(StorageObject.id == object_id, StorageObject.tenant_id == principal.tenant_id, StorageObject.deleted.is_(False)))
     if row is None:
         raise HTTPException(status_code=404, detail="Object not found")

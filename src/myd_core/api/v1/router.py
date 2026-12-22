@@ -1,11 +1,11 @@
 from fastapi import APIRouter
 
 from myd_core.api.v1.audit import router as audit_router
+from myd_core.api.v1.configurations import router as configurations_router
 from myd_core.api.v1.health import router as health_router
 from myd_core.api.v1.identity import router as identity_router
-from myd_core.api.v1.projects import router as projects_router
-from myd_core.api.v1.configurations import router as configurations_router
 from myd_core.api.v1.modules import router as modules_router
+from myd_core.api.v1.projects import router as projects_router
 from myd_core.api.v1.storage import router as storage_router
 
 api_router = APIRouter()

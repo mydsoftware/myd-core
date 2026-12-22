@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -106,7 +106,10 @@ def put_config(
         try:
             expected = int(if_match.strip('"'))
         except ValueError:
-            raise HTTPException(status_code=400, detail="If-Match must contain an integer version") from None
+            raise HTTPException(
+                status_code=400,
+                detail="If-Match must contain an integer version",
+            ) from None
 
     if row is None:
         if expected not in (None, 0):
@@ -138,7 +141,7 @@ def put_config(
                     is_secret=payload.is_secret,
                     secret_ref=payload.secret_ref,
                     version=Configuration.version + 1,
-                    updated_at=datetime.now(timezone.utc),
+                    updated_at=datetime.now(UTC),
                 )
             ),
         )

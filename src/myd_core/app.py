@@ -1,20 +1,18 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from myd_core.api.v1.router import api_router
-from fastapi import HTTPException
-from fastapi.exceptions import RequestValidationError
-
-from myd_core.core.ids import SYSTEM_TENANT_ID
 from myd_core.core.errors import (
     DomainError,
     domain_error_handler,
     http_error_handler,
     validation_error_handler,
 )
+from myd_core.core.ids import SYSTEM_TENANT_ID
 from myd_core.core.settings import get_settings
-from myd_core.database.base import Base
 from myd_core.database import models  # noqa: F401
+from myd_core.database.base import Base
 from myd_core.database.models import Tenant
 from myd_core.database.session import SessionLocal, engine
 
@@ -25,7 +23,19 @@ def create_app() -> FastAPI:
     app.add_exception_handler(DomainError, domain_error_handler)
     app.add_exception_handler(HTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
-    app.add_middleware(CORSMiddleware, allow_origins=[], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "If-Match", "X-MYD-Bootstrap-Token"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "If-Match",
+            "X-MYD-Bootstrap-Token",
+        ],
+    )
 
     @app.on_event("startup")
     def initialize_local_database() -> None:
