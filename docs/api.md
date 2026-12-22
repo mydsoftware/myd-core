@@ -27,3 +27,12 @@ The API is an initial implementation baseline. Cursor pagination, a standardized
 ## Idempotency
 
 Project creation, principal creation, module registration, and storage upload accept an optional Idempotency-Key header (8–128 characters). A replay with the same key and request fingerprint returns the original response; reusing the key with a different request returns 409. Keys are tenant-scoped and stored in the database. The current implementation does not yet apply this mechanism to every mutating route.
+
+
+## Configuration scope and precedence
+
+Configuration supports system, tenant, and project scopes. Effective reads resolve in this order: project > tenant > system. System-scope writes require both an authenticated tenant principal and the separate X-MYD-System-Token credential configured through MYD_SYSTEM_TOKEN. Secret values are never accepted or returned; secret records contain secret_ref only.
+
+## Audit
+
+GET /api/v1/audit/events is restricted to tenant owners and returns tenant-scoped audit metadata with cursor pagination. Audit records intentionally omit configuration values, secret references, bearer tokens, and uploaded file contents.
