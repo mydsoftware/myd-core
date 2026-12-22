@@ -9,5 +9,7 @@ class DomainError(Exception):
         self.status_code = status_code
 
 
-async def domain_error_handler(_: Request, exc: DomainError) -> JSONResponse:
+async def domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, DomainError):
+        return JSONResponse(status_code=500, content={"error": {"code": "INTERNAL_ERROR", "message": "Internal server error", "details": None}})
     return JSONResponse(status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message, "details": None}})
