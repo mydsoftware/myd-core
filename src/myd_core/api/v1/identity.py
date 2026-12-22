@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from myd_core.core.idempotency import record_response, replay_if_present
@@ -133,7 +134,11 @@ def create_principal(
         "status": principal.status,
     }
     record_response(db, owner.tenant_id, idempotency_key, request_data, 201, response)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Idempotency-Key already used") from None
     return response
 
 
