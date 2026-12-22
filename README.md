@@ -25,13 +25,13 @@ Python 3.12+. SQLite is used for local development; PostgreSQL is supported thro
 
 OpenAPI: http://127.0.0.1:8000/docs
 
-API routes are under /api/v1. Only health endpoints are public. Domain endpoints require a bearer token issued through explicit local bootstrap. No default production credential exists.
+API routes are under /api/v1. Only health endpoints are public. Domain endpoints require a bearer token issued through explicit local bootstrap. No default production credential exists. For a first local setup, set MYD_BOOTSTRAP_TOKEN to a long random value in the environment, then call POST /api/v1/identity/bootstrap with the X-MYD-Bootstrap-Token header and tenant_name/principal_name JSON fields. Save the returned access token securely; it is shown only once. Bootstrap is disabled when the environment variable is empty and can run only while the database has no tenant.
 
 ## Configuration
 
 Environment variables use the MYD_ prefix. Never commit .env, tokens, or secret values. Secret configuration exposes only secret_ref; secret material belongs in an external secret manager.
 
-For PostgreSQL install with pip install -e ".[dev,postgres]" and set MYD_DATABASE_URL to a PostgreSQL SQLAlchemy URL.
+For PostgreSQL install with pip install -e ".[dev,postgres]" and set MYD_DATABASE_URL to a PostgreSQL SQLAlchemy URL. In production, run alembic upgrade head before starting the API; automatic create_all is restricted to non-production environments.
 
 ## Development
 
