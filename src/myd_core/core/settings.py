@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/myd-core.db"
     storage_root: Path = Path("./data/objects")
     bootstrap_token: SecretStr = SecretStr("")
+    system_token: SecretStr = SecretStr("")
     token_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1, le=100 * 1024 * 1024)
 
