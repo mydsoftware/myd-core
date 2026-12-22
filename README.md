@@ -2,6 +2,12 @@
 
 Independent Control Plane foundation for the MYD ecosystem. The architecture is a modular monolith; product repositories and execution runtimes remain independent.
 
+## Repository policy
+
+This repository intentionally remains **Public** while its license remains **Proprietary**. Public visibility allows the repository to be viewed; it does not grant permission to use, copy, modify, redistribute, or commercially exploit the code. All rights are reserved unless a separate written license is provided.
+
+Never commit credentials, tokens, private customer data, or secret values.
+
 ## Phase 2 scope
 
 - Identity Core and tenant-scoped principals
