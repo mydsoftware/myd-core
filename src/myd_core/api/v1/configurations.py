@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from myd_core.core.audit import record_audit
+from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.core.ids import SYSTEM_TENANT_ID
 from myd_core.database.models import Configuration, Principal, Project
 from myd_core.database.session import get_db
@@ -44,6 +45,7 @@ def put_config(
     payload: ConfigPut,
     if_match: str | None = Header(default=None),
     x_myd_system_token: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     principal: Principal = Depends(authenticate),
 ):
@@ -78,6 +80,18 @@ def put_config(
             raise HTTPException(status_code=404, detail="Project not found")
         tenant_id = principal.tenant_id
         scope_id = project.id
+
+    request_data = {
+        "scope": payload.scope,
+        "scope_id": scope_id,
+        "value": payload.value,
+        "is_secret": payload.is_secret,
+        "secret_ref": payload.secret_ref,
+        "if_match": if_match,
+    }
+    replay = replay_if_present(db, tenant_id, idempotency_key, request_data)
+    if replay is not None:
+        return replay
 
     row = db.scalar(
         select(Configuration).where(
@@ -142,6 +156,8 @@ def put_config(
         row.id if row.id else key,
         {"key": key, "scope": payload.scope, "version": row.version, "is_secret": row.is_secret},
     )
+    response = _serialize(row, payload.scope)
+    record_response(db, tenant_id, idempotency_key, request_data, 200, response)
     try:
         db.commit()
     except IntegrityError:
