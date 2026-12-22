@@ -1,12 +1,13 @@
 import hashlib
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.database.models import ModuleRecord, Principal
 from myd_core.database.session import get_db
 from myd_core.identity.security import authenticate
@@ -27,18 +28,42 @@ class ModuleCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-def register_module(payload: ModuleCreate, db: Session = Depends(get_db), _: Principal = Depends(authenticate)):
+def register_module(
+    payload: ModuleCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(authenticate),
+):
     manifest = payload.model_dump()
+    replay = replay_if_present(db, principal.tenant_id, idempotency_key, manifest)
+    if replay is not None:
+        return replay
     encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
-    row = ModuleRecord(module_id=payload.module_id, name=payload.name, version=payload.version, publisher=payload.publisher, license_name=payload.license, manifest_json=manifest, manifest_hash=hashlib.sha256(encoded).hexdigest())
+    row = ModuleRecord(
+        module_id=payload.module_id,
+        name=payload.name,
+        version=payload.version,
+        publisher=payload.publisher,
+        license_name=payload.license,
+        manifest_json=manifest,
+        manifest_hash=hashlib.sha256(encoded).hexdigest(),
+    )
     db.add(row)
+    db.flush()
+    response = {
+        "id": row.id,
+        "module_id": row.module_id,
+        "version": row.version,
+        "manifest_hash": row.manifest_hash,
+        "status": row.status,
+    }
+    record_response(db, principal.tenant_id, idempotency_key, manifest, 201, response)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Module version already registered") from None
-    db.refresh(row)
-    return {"id": row.id, "module_id": row.module_id, "version": row.version, "manifest_hash": row.manifest_hash, "status": row.status}
+        raise HTTPException(status_code=409, detail="Module version or idempotency key already registered") from None
+    return response
 
 
 @router.get("")
