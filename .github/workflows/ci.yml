@@ -12,6 +12,20 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: myd
+          POSTGRES_PASSWORD: myd
+          POSTGRES_DB: myd_core
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U myd -d myd_core"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,11 +33,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev,postgres]"
       - run: ruff check . --fix
       - run: ruff format .
       - run: ruff check .
       - run: mypy --explicit-package-bases -p myd_core
       - run: mkdir -p data
       - run: MYD_DATABASE_URL=sqlite:///./data/ci-migration.db alembic upgrade head
+      - run: MYD_DATABASE_URL=postgresql+psycopg://myd:myd@localhost:5432/myd_core alembic upgrade head
       - run: pytest --cov=myd_core --cov-report=term-missing
