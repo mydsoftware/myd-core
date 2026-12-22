@@ -230,3 +230,21 @@ def test_module_registration_is_idempotent(client):
     assert first.json()["id"] is not None
     assert second.status_code == 201
     assert first.json()["id"] == second.json()["id"]
+
+
+def test_storage_upload_is_idempotent(client):
+    token = bootstrap(client)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "upload-object-001",
+    }
+    upload = {"file": ("same.txt", b"same content", "text/plain")}
+    first = client.post("/api/v1/storage/objects", headers=headers, files=upload)
+    second = client.post(
+        "/api/v1/storage/objects",
+        headers=headers,
+        files={"file": ("renamed.txt", b"same content", "text/plain")},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
