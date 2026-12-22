@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi.responses import FileResponse
 
@@ -57,7 +58,11 @@ async def upload_object(
         "media_type": row.media_type,
     }
     record_response(db, principal.tenant_id, idempotency_key, request_data, 201, response)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Idempotency-Key already used") from None
     return response
 
 
