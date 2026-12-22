@@ -5,6 +5,7 @@ from myd_core.api.v1.router import api_router
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 
+from myd_core.core.ids import SYSTEM_TENANT_ID
 from myd_core.core.errors import (
     DomainError,
     domain_error_handler,
@@ -14,7 +15,8 @@ from myd_core.core.errors import (
 from myd_core.core.settings import get_settings
 from myd_core.database.base import Base
 from myd_core.database import models  # noqa: F401
-from myd_core.database.session import engine
+from myd_core.database.models import Tenant
+from myd_core.database.session import SessionLocal, engine
 
 
 def create_app() -> FastAPI:
@@ -30,6 +32,10 @@ def create_app() -> FastAPI:
         if settings.env != "production":
             settings.storage_root.mkdir(parents=True, exist_ok=True)
             Base.metadata.create_all(bind=engine)
+            with SessionLocal() as db:
+                if db.get(Tenant, SYSTEM_TENANT_ID) is None:
+                    db.add(Tenant(id=SYSTEM_TENANT_ID, name="MYD System", status="active"))
+                    db.commit()
 
     app.include_router(api_router, prefix="/api/v1")
     return app
