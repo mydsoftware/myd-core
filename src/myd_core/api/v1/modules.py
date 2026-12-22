@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from myd_core.core.audit import record_audit
 from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.database.models import ModuleRecord, Principal
 from myd_core.database.session import get_db
@@ -50,6 +51,15 @@ def register_module(
     )
     db.add(row)
     db.flush()
+    record_audit(
+        db,
+        principal.tenant_id,
+        principal.id,
+        "module.registered",
+        "module",
+        row.id,
+        {"module_id": row.module_id, "version": row.version, "manifest_hash": row.manifest_hash},
+    )
     response = {
         "id": row.id,
         "module_id": row.module_id,
