@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from myd_core.core.audit import record_audit
 from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.database.models import Principal, PrincipalRole, Role, SessionRecord, Tenant
 from myd_core.database.session import get_db
@@ -128,6 +129,7 @@ def create_principal(
             role_id=member_role.id,
         )
     )
+    record_audit(db, owner.tenant_id, owner.id, "principal.created", "principal", principal.id, {"display_name": principal.display_name})
     response = {
         "id": principal.id,
         "display_name": principal.display_name,
@@ -220,4 +222,5 @@ def revoke_current_session(
     if record is None:
         raise HTTPException(status_code=404, detail="Session not found")
     record.revoked = True
+    record_audit(db, principal.tenant_id, principal.id, "session.revoked", "session", record.id)
     db.commit()
