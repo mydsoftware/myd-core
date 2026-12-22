@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -42,13 +42,22 @@ def put_config(key: str, payload: ConfigPut, if_match: str | None = Header(defau
         row = Configuration(tenant_id=principal.tenant_id, scope=payload.scope, scope_id=scope_id, key=key, value_json=payload.value, is_secret=payload.is_secret, secret_ref=payload.secret_ref, version=1)
         db.add(row)
     else:
-        if expected is None or expected != row.version:
+        if expected is None:
             raise HTTPException(status_code=412, detail="If-Match with current version is required")
-        row.value_json = payload.value
-        row.is_secret = payload.is_secret
-        row.secret_ref = payload.secret_ref
-        row.version += 1
-        row.updated_at = datetime.now(timezone.utc)
+        result = db.execute(
+            update(Configuration)
+            .where(Configuration.id == row.id, Configuration.version == expected)
+            .values(
+                value_json=payload.value,
+                is_secret=payload.is_secret,
+                secret_ref=payload.secret_ref,
+                version=Configuration.version + 1,
+                updated_at=datetime.now(timezone.utc),
+            )
+        )
+        if result.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=412, detail="Configuration version mismatch")
     try:
         db.commit()
     except IntegrityError:
