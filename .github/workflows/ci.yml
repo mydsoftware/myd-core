@@ -23,5 +23,5 @@ jobs:
       - run: ruff check . --fix
       - run: ruff format .
       - run: ruff check .
-      - run: mypy src
+      - run: mypy --explicit-package-bases -p myd_core
       - run: pytest --cov=myd_core --cov-report=term-missing
