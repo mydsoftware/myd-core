@@ -22,3 +22,8 @@ The API is an initial implementation baseline. Cursor pagination, a standardized
 - POST /identity/sessions/revoke revokes the caller's current session.
 - Principal and module list endpoints use limit (1–100) and opaque-by-convention ID cursors, returning items and next_cursor.
 - Bootstrap creates owner and member roles; newly created principals receive member role.
+
+
+## Idempotency
+
+Project creation, principal creation, module registration, and storage upload accept an optional Idempotency-Key header (8–128 characters). A replay with the same key and request fingerprint returns the original response; reusing the key with a different request returns 409. Keys are tenant-scoped and stored in the database. The current implementation does not yet apply this mechanism to every mutating route.
