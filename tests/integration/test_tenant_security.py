@@ -248,3 +248,61 @@ def test_storage_upload_is_idempotent(client):
     assert first.status_code == 201
     assert second.status_code == 201
     assert first.json()["id"] == second.json()["id"]
+
+
+def test_configuration_precedence_system_tenant_project(client):
+    token = bootstrap(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    denied = client.put(
+        "/api/v1/configurations/region",
+        headers=headers,
+        json={"scope": "system", "value": "global"},
+    )
+    assert denied.status_code == 403
+
+    system = client.put(
+        "/api/v1/configurations/region",
+        headers={**headers, "X-MYD-System-Token": "test-system-secret"},
+        json={"scope": "system", "value": "global"},
+    )
+    assert system.status_code == 200
+
+    system_read = client.get("/api/v1/configurations/region", headers=headers)
+    assert system_read.json()["value"] == "global"
+    assert system_read.json()["source_scope"] == "system"
+
+    tenant = client.put(
+        "/api/v1/configurations/region",
+        headers=headers,
+        json={"scope": "tenant", "value": "tenant"},
+    )
+    assert tenant.status_code == 200
+    tenant_read = client.get("/api/v1/configurations/region", headers=headers)
+    assert tenant_read.json()["value"] == "tenant"
+    assert tenant_read.json()["source_scope"] == "tenant"
+
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"slug": "region-project", "name": "Region Project"},
+    )
+    project_id = project.json()["id"]
+    project_read = client.get(
+        f"/api/v1/configurations/region?scope=project&scope_id={project_id}",
+        headers=headers,
+    )
+    assert project_read.json()["value"] == "tenant"
+
+    override = client.put(
+        "/api/v1/configurations/region",
+        headers=headers,
+        json={"scope": "project", "scope_id": project_id, "value": "project"},
+    )
+    assert override.status_code == 200
+    effective = client.get(
+        f"/api/v1/configurations/region?scope=project&scope_id={project_id}",
+        headers=headers,
+    )
+    assert effective.json()["value"] == "project"
+    assert effective.json()["source_scope"] == "project"
