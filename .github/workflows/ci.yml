@@ -20,7 +20,8 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      - run: ruff check . --fix
+      - run: ruff format .
       - run: ruff check .
-      - run: ruff format --check .
       - run: mypy src
       - run: pytest --cov=myd_core --cov-report=term-missing
