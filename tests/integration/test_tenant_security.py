@@ -205,3 +205,28 @@ def test_project_creation_is_idempotent(client):
         json={"slug": "other-project", "name": "Different payload"},
     )
     assert conflict.status_code == 409
+
+
+def test_module_registration_is_idempotent(client):
+    token = bootstrap(client)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "register-module-001",
+    }
+    manifest = {
+        "module_id": "myd.sample",
+        "name": "Sample Module",
+        "version": "1.0.0",
+        "publisher": "MYD",
+        "license": "Proprietary",
+        "api_compatibility": ">=1.0,<2.0",
+        "schema_version": 1,
+        "capabilities": ["metadata.read"],
+        "dependencies": {},
+    }
+    first = client.post("/api/v1/modules", headers=headers, json=manifest)
+    second = client.post("/api/v1/modules", headers=headers, json=manifest)
+    assert first.status_code == 201
+    assert first.json()["id"] is not None
+    assert second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
