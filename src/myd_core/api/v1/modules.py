@@ -1,0 +1,47 @@
+import hashlib
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from myd_core.database.models import ModuleRecord, Principal
+from myd_core.database.session import get_db
+from myd_core.identity.security import authenticate
+
+router = APIRouter()
+
+
+class ModuleCreate(BaseModel):
+    module_id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,119}$")
+    name: str = Field(min_length=1, max_length=160)
+    version: str = Field(pattern=r"^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$")
+    publisher: str = Field(min_length=1, max_length=160)
+    license: str = Field(min_length=1, max_length=80)
+    api_compatibility: str
+    schema_version: int = Field(ge=1)
+    capabilities: list[str] = Field(default_factory=list)
+    dependencies: dict[str, str] = Field(default_factory=dict)
+
+
+@router.post("", status_code=201)
+def register_module(payload: ModuleCreate, db: Session = Depends(get_db), _: Principal = Depends(authenticate)):
+    manifest = payload.model_dump()
+    encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    row = ModuleRecord(module_id=payload.module_id, name=payload.name, version=payload.version, publisher=payload.publisher, license_name=payload.license, manifest_json=manifest, manifest_hash=hashlib.sha256(encoded).hexdigest())
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Module version already registered") from None
+    db.refresh(row)
+    return {"id": row.id, "module_id": row.module_id, "version": row.version, "manifest_hash": row.manifest_hash, "status": row.status}
+
+
+@router.get("")
+def list_modules(db: Session = Depends(get_db), _: Principal = Depends(authenticate)):
+    rows = db.scalars(select(ModuleRecord)).all()
+    return [{"id": m.id, "module_id": m.module_id, "name": m.name, "version": m.version, "status": m.status, "manifest_hash": m.manifest_hash} for m in rows]
