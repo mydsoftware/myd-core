@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -42,6 +42,29 @@ def register_module(payload: ModuleCreate, db: Session = Depends(get_db), _: Pri
 
 
 @router.get("")
-def list_modules(db: Session = Depends(get_db), _: Principal = Depends(authenticate)):
-    rows = db.scalars(select(ModuleRecord)).all()
-    return [{"id": m.id, "module_id": m.module_id, "name": m.name, "version": m.version, "status": m.status, "manifest_hash": m.manifest_hash} for m in rows]
+def list_modules(
+    limit: int = Query(default=50, ge=1, le=100),
+    cursor: str | None = None,
+    db: Session = Depends(get_db),
+    _: Principal = Depends(authenticate),
+):
+    statement = select(ModuleRecord)
+    if cursor:
+        statement = statement.where(ModuleRecord.id > cursor)
+    rows = db.scalars(statement.order_by(ModuleRecord.id).limit(limit + 1)).all()
+    has_more = len(rows) > limit
+    items = rows[:limit]
+    return {
+        "items": [
+            {
+                "id": module.id,
+                "module_id": module.module_id,
+                "name": module.name,
+                "version": module.version,
+                "status": module.status,
+                "manifest_hash": module.manifest_hash,
+            }
+            for module in items
+        ],
+        "next_cursor": items[-1].id if has_more and items else None,
+    }
