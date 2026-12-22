@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from myd_core.core.idempotency import record_response, replay_if_present
 from myd_core.database.models import Principal, PrincipalRole, Role, SessionRecord, Tenant
 from myd_core.database.session import get_db
 from myd_core.identity.security import (
@@ -103,9 +104,14 @@ def list_principals(
 @router.post("/principals", status_code=201)
 def create_principal(
     payload: PrincipalCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     owner: Principal = Depends(require_role("owner")),
 ):
+    request_data = payload.model_dump()
+    replay = replay_if_present(db, owner.tenant_id, idempotency_key, request_data)
+    if replay is not None:
+        return replay
     member_role = db.scalar(
         select(Role).where(Role.tenant_id == owner.tenant_id, Role.name == "member")
     )
@@ -121,9 +127,14 @@ def create_principal(
             role_id=member_role.id,
         )
     )
+    response = {
+        "id": principal.id,
+        "display_name": principal.display_name,
+        "status": principal.status,
+    }
+    record_response(db, owner.tenant_id, idempotency_key, request_data, 201, response)
     db.commit()
-    db.refresh(principal)
-    return {"id": principal.id, "display_name": principal.display_name, "status": principal.status}
+    return response
 
 
 @router.get("/principals/{principal_id}")
