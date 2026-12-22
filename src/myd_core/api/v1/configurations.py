@@ -8,6 +8,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from myd_core.core.audit import record_audit
 from myd_core.core.ids import SYSTEM_TENANT_ID
 from myd_core.database.models import Configuration, Principal, Project
 from myd_core.database.session import get_db
@@ -131,6 +132,15 @@ def put_config(
             db.rollback()
             raise HTTPException(status_code=412, detail="Configuration version mismatch")
 
+    record_audit(
+        db,
+        tenant_id,
+        principal.id,
+        "configuration.updated",
+        "configuration",
+        row.id if row.id else key,
+        {"key": key, "scope": payload.scope, "version": row.version, "is_secret": row.is_secret},
+    )
     try:
         db.commit()
     except IntegrityError:
