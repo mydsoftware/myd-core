@@ -132,6 +132,7 @@ def put_config(
             db.rollback()
             raise HTTPException(status_code=412, detail="Configuration version mismatch")
 
+    db.flush()
     record_audit(
         db,
         tenant_id,
