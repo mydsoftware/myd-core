@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from myd_core.database.models import Configuration, Principal
+from myd_core.database.models import Configuration, Principal, Project
 from myd_core.database.session import get_db
 from myd_core.identity.security import authenticate
 
@@ -30,7 +30,10 @@ def put_config(key: str, payload: ConfigPut, if_match: str | None = Header(defau
     if payload.scope == "tenant":
         scope_id = principal.tenant_id
     else:
-        scope_id = payload.scope_id
+        project = db.scalar(select(Project).where(Project.id == payload.scope_id, Project.tenant_id == principal.tenant_id, Project.deleted.is_(False)))
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        scope_id = project.id
     row = db.scalar(select(Configuration).where(Configuration.tenant_id == principal.tenant_id, Configuration.scope == payload.scope, Configuration.scope_id == scope_id, Configuration.key == key))
     expected = int(if_match.strip('"')) if if_match else None
     if row is None:
@@ -59,7 +62,13 @@ def put_config(key: str, payload: ConfigPut, if_match: str | None = Header(defau
 def get_config(key: str, scope: str = "tenant", scope_id: str = "", db: Session = Depends(get_db), principal: Principal = Depends(authenticate)):
     if scope not in {"tenant", "project"}:
         raise HTTPException(status_code=422, detail="Unsupported scope")
-    resolved_scope_id = principal.tenant_id if scope == "tenant" else scope_id
+    if scope == "tenant":
+        resolved_scope_id = principal.tenant_id
+    else:
+        project = db.scalar(select(Project).where(Project.id == scope_id, Project.tenant_id == principal.tenant_id, Project.deleted.is_(False)))
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        resolved_scope_id = project.id
     row = db.scalar(select(Configuration).where(Configuration.tenant_id == principal.tenant_id, Configuration.scope == scope, Configuration.scope_id == resolved_scope_id, Configuration.key == key))
     if row is None:
         raise HTTPException(status_code=404, detail="Configuration not found")
