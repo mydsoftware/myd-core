@@ -127,3 +127,32 @@ def test_revoked_session_cannot_be_reused(client):
     revoked = client.post("/api/v1/identity/sessions/revoke", headers=headers)
     assert revoked.status_code == 204
     assert client.get("/api/v1/identity/me", headers=headers).status_code == 401
+
+
+def test_owner_can_create_member_and_member_cannot_administer(client):
+    owner_token = bootstrap(client)
+    headers = {"Authorization": f"Bearer {owner_token}"}
+    created = client.post(
+        "/api/v1/identity/principals",
+        headers=headers,
+        json={"display_name": "Member One"},
+    )
+    assert created.status_code == 201
+    principal_id = created.json()["id"]
+
+    issued = client.post(
+        f"/api/v1/identity/principals/{principal_id}/sessions",
+        headers=headers,
+    )
+    assert issued.status_code == 201
+    member_headers = {"Authorization": f"Bearer {issued.json()['access_token']}"}
+    denied = client.get("/api/v1/identity/principals", headers=member_headers)
+    assert denied.status_code == 403
+
+
+def test_error_responses_use_standard_envelope(client):
+    response = client.get("/api/v1/projects")
+    assert response.status_code == 401
+    body = response.json()
+    assert set(body) == {"error"}
+    assert body["error"]["code"] == "HTTP_401"
