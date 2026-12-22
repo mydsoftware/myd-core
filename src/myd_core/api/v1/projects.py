@@ -42,6 +42,7 @@ def create_project(
         metadata_json=payload.metadata,
     )
     db.add(project)
+    db.flush()
     response = {
         "id": project.id,
         "slug": project.slug,
