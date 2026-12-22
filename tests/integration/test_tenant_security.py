@@ -156,3 +156,29 @@ def test_error_responses_use_standard_envelope(client):
     body = response.json()
     assert set(body) == {"error"}
     assert body["error"]["code"] == "HTTP_401"
+
+
+def test_project_listing_uses_cursor_pagination(client):
+    token = bootstrap(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    for index in range(3):
+        response = client.post(
+            "/api/v1/projects",
+            headers=headers,
+            json={"slug": f"project-{index}", "name": f"Project {index}"},
+        )
+        assert response.status_code == 201
+
+    first_page = client.get("/api/v1/projects?limit=2", headers=headers)
+    assert first_page.status_code == 200
+    body = first_page.json()
+    assert len(body["items"]) == 2
+    assert body["next_cursor"]
+
+    second_page = client.get(
+        f"/api/v1/projects?limit=2&cursor={body['next_cursor']}",
+        headers=headers,
+    )
+    assert second_page.status_code == 200
+    assert len(second_page.json()["items"]) == 1
+    assert second_page.json()["next_cursor"] is None
