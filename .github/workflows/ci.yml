@@ -41,4 +41,5 @@ jobs:
       - run: mkdir -p data
       - run: MYD_DATABASE_URL=sqlite:///./data/ci-migration.db alembic upgrade head
       - run: MYD_DATABASE_URL=postgresql+psycopg://myd:myd@localhost:5432/myd_core alembic upgrade head
+      - run: docker build -t myd-core:ci .
       - run: pytest --cov=myd_core --cov-report=term-missing
