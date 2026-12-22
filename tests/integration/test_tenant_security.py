@@ -333,3 +333,24 @@ def test_audit_events_are_tenant_scoped_and_do_not_capture_secret_values(client)
     assert "project.created" in actions
     assert "configuration.updated" in actions
     assert "private-key-value" not in str(events.json())
+
+
+def test_configuration_write_is_idempotent(client):
+    token = bootstrap(client)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "config-write-001",
+    }
+    payload = {"scope": "tenant", "value": "stable"}
+    first = client.put("/api/v1/configurations/retry-safe", headers=headers, json=payload)
+    replay = client.put("/api/v1/configurations/retry-safe", headers=headers, json=payload)
+    assert first.status_code == 200
+    assert replay.status_code == 200
+    assert first.json()["version"] == replay.json()["version"] == 1
+
+    conflict = client.put(
+        "/api/v1/configurations/retry-safe",
+        headers=headers,
+        json={"scope": "tenant", "value": "different"},
+    )
+    assert conflict.status_code == 409
