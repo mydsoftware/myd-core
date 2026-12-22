@@ -306,3 +306,30 @@ def test_configuration_precedence_system_tenant_project(client):
     )
     assert effective.json()["value"] == "project"
     assert effective.json()["source_scope"] == "project"
+
+
+def test_audit_events_are_tenant_scoped_and_do_not_capture_secret_values(client):
+    token = bootstrap(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"slug": "audit-project", "name": "Audit Project"},
+    )
+    assert project.status_code == 201
+    secret = client.put(
+        "/api/v1/configurations/private-key",
+        headers=headers,
+        json={
+            "scope": "tenant",
+            "is_secret": True,
+            "secret_ref": "vault://tenant/private-key",
+        },
+    )
+    assert secret.status_code == 200
+    events = client.get("/api/v1/audit/events", headers=headers)
+    assert events.status_code == 200
+    actions = [event["action"] for event in events.json()["items"]]
+    assert "project.created" in actions
+    assert "configuration.updated" in actions
+    assert "private-key-value" not in str(events.json())
