@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -38,9 +38,28 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db), princi
 
 
 @router.get("")
-def list_projects(db: Session = Depends(get_db), principal: Principal = Depends(authenticate)):
-    rows = db.scalars(select(Project).where(Project.tenant_id == principal.tenant_id, Project.deleted.is_(False))).all()
-    return [{"id": p.id, "slug": p.slug, "name": p.name, "status": p.status} for p in rows]
+def list_projects(
+    limit: int = Query(default=50, ge=1, le=100),
+    cursor: str | None = None,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(authenticate),
+):
+    statement = select(Project).where(
+        Project.tenant_id == principal.tenant_id,
+        Project.deleted.is_(False),
+    )
+    if cursor:
+        statement = statement.where(Project.id > cursor)
+    rows = db.scalars(statement.order_by(Project.id).limit(limit + 1)).all()
+    has_more = len(rows) > limit
+    items = rows[:limit]
+    return {
+        "items": [
+            {"id": project.id, "slug": project.slug, "name": project.name, "status": project.status}
+            for project in items
+        ],
+        "next_cursor": items[-1].id if has_more and items else None,
+    }
 
 
 @router.get("/{project_id}")
