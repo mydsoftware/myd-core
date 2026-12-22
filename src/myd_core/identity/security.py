@@ -56,3 +56,26 @@ def authenticate(
 def verify_bootstrap(candidate: str) -> bool:
     configured = get_settings().bootstrap_token.get_secret_value()
     return bool(configured) and compare_digest(candidate, configured)
+
+
+def require_role(role_name: str):
+    def role_dependency(
+        principal: Principal = Depends(authenticate),
+        db: Session = Depends(get_db),
+    ) -> Principal:
+        from myd_core.database.models import PrincipalRole, Role
+
+        assignment = db.scalar(
+            select(PrincipalRole.id)
+            .join(Role, Role.id == PrincipalRole.role_id)
+            .where(
+                PrincipalRole.tenant_id == principal.tenant_id,
+                PrincipalRole.principal_id == principal.id,
+                Role.name == role_name,
+            )
+        )
+        if assignment is None:
+            raise HTTPException(status_code=403, detail="Insufficient role")
+        return principal
+
+    return role_dependency
