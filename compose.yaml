@@ -24,6 +24,7 @@ services:
       MYD_ENV: production
       MYD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MYD_BOOTSTRAP_TOKEN: ${MYD_BOOTSTRAP_TOKEN:?Set a long random MYD_BOOTSTRAP_TOKEN}
+      MYD_SYSTEM_TOKEN: ${MYD_SYSTEM_TOKEN:?Set a separate long random MYD_SYSTEM_TOKEN}
       MYD_STORAGE_ROOT: /var/lib/myd-core/objects
     ports:
       - "8000:8000"
