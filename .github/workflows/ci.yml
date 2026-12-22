@@ -24,4 +24,6 @@ jobs:
       - run: ruff format .
       - run: ruff check .
       - run: mypy --explicit-package-bases -p myd_core
+      - run: mkdir -p data
+      - run: MYD_DATABASE_URL=sqlite:///./data/ci-migration.db alembic upgrade head
       - run: pytest --cov=myd_core --cov-report=term-missing
