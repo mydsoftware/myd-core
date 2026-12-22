@@ -79,3 +79,8 @@ def require_role(role_name: str):
         return principal
 
     return role_dependency
+
+
+def verify_system_token(candidate: str) -> bool:
+    configured = get_settings().system_token.get_secret_value()
+    return bool(configured) and compare_digest(candidate, configured)
